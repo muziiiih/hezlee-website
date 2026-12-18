@@ -5,7 +5,14 @@ export default function Footer() {
     <footer className="footer">
       <div className="wrap footer-grid">
         <div>
-          <div className="footer-logo">HEZLEE</div>
+          <div className="footer-logo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/hezlee-logo.png"
+              alt="HEZLEE"
+              className="hz-footer-logo-img"
+            />
+          </div>
           <p>Natural cotton feel</p>
           <p>Thoughtful comfort, care, and confidence made for every day.</p>
         </div>

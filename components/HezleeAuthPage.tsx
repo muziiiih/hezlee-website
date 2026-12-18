@@ -33,7 +33,6 @@ interface SegmentDef {
 }
 
 const WRITING_SEGMENTS: SegmentDef[] = [
-  { id: "brandTitle", text: "HEZLEE" },
   { id: "brandTag", text: "natural cotton feel" },
   { id: "welcomeTitle", text: "Welcome to HEZLEE" },
   { id: "benefit1a", text: "Premium" },
@@ -272,18 +271,24 @@ export default function HezleeAuthPage({
             if (charFrac <= 0.01) {
               el.style.opacity = "0";
               el.style.clipPath = "inset(0 100% 0 0)";
+            } else if (charFrac >= 0.99) {
+              el.style.opacity = "1";
+              el.style.clipPath = "none";
             } else {
               el.style.opacity = "1";
-              el.style.clipPath = `inset(0 ${Math.round((1 - charFrac) * 100)}% 0 0)`;
+              el.style.clipPath = `inset(-2px ${Math.round((1 - charFrac) * 100)}% -2px -2px)`;
             }
           } else {
             const remaining = 1 - charFrac;
             if (remaining <= 0.01) {
               el.style.opacity = "0";
               el.style.clipPath = "inset(0 0 0 100%)";
+            } else if (charFrac <= 0.01) {
+              el.style.opacity = "1";
+              el.style.clipPath = "none";
             } else {
               el.style.opacity = "1";
-              el.style.clipPath = `inset(0 0 0 ${Math.round(charFrac * 100)}%)`;
+              el.style.clipPath = `inset(-2px -2px -2px ${Math.round(charFrac * 100)}%)`;
             }
           }
         }
@@ -754,33 +759,12 @@ export default function HezleeAuthPage({
         <section className="hz-silk-hero">
           <div className="hz-silk-hero-top">
             <div className="hz-silk-brand">
-              <span className="hz-two-leaves" aria-hidden="true">
-                <svg width="34" height="24" viewBox="0 0 36 26">
-                  <path
-                    d="M17.5 23 C16 14, 10 6, 3 4 C4 12, 9 19, 17.5 23 Z"
-                    fill="#3b2618"
-                  />
-                  <path
-                    d="M18.5 23 C20 13, 26 5, 33 2 C32 11, 27 19, 18.5 23 Z"
-                    fill="#4d3422"
-                  />
-                  <path
-                    d="M18 23 L18 11"
-                    stroke="#f7ede0"
-                    strokeWidth="0.9"
-                    strokeLinecap="round"
-                    opacity="0.55"
-                  />
-                </svg>
-              </span>
-
-              <div className="hz-silk-wordmark">
-                <WrittenText
-                  segId="brandTitle"
-                  {...wtProps}
-                  suffix={<sup className="hz-tm">™</sup>}
-                />
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/hezlee-logo.png"
+                alt="HEZLEE"
+                className="hz-auth-real-logo"
+              />
               <div className="hz-silk-tagline">
                 <WrittenText segId="brandTag" {...wtProps} />
               </div>

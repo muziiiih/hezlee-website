@@ -33,8 +33,13 @@ export default function SiteHeader() {
         Natural cotton feel · Comfort you can feel, protection you can trust
       </div>
       <nav className="nav wrap">
-        <Link href="/" className="wordmark">
-          HEZLEE
+        <Link href="/" className="wordmark" aria-label="HEZLEE home">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/hezlee-logo.png"
+            alt="HEZLEE"
+            className="hz-header-logo"
+          />
           <span>natural cotton feel</span>
         </Link>
         <button
