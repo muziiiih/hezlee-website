@@ -2,11 +2,36 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session-edge";
 
-const OPEN_PATHS = ["/login", "/register", "/api/auth", "/auth", "/_next", "/images", "/uploads", "/favicon.ico"];
+const OPEN_PATHS = [
+  "/login",
+  "/register",
+  "/shop",
+  "/products",
+  "/category",
+  "/about",
+  "/why-hezlee",
+  "/reviews",
+  "/faq",
+  "/contact",
+  "/privacy",
+  "/shipping",
+  "/cart",
+  "/design-inspiration",
+  "/api/auth",
+  "/api/products",
+  "/api/reviews",
+  "/auth",
+  "/_next",
+  "/images",
+  "/uploads",
+  "/favicon.ico",
+];
 
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const isOpen = OPEN_PATHS.some((prefix) => path === prefix || path.startsWith(prefix + "/"));
+  const isOpen =
+    path === "/" ||
+    OPEN_PATHS.some((prefix) => path === prefix || path.startsWith(prefix + "/"));
 
   const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
   const googleOrOtpUser = await verifySessionToken(

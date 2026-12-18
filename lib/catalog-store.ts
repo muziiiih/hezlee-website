@@ -1,4 +1,5 @@
 import fs from "fs/promises";
+import os from "os";
 import path from "path";
 import { products as defaultProducts, type Product } from "@/lib/products";
 import {
@@ -61,50 +62,74 @@ interface StoreShape {
 }
 
 const STORE_PATH = path.join(process.cwd(), "data", "hezlee-store.json");
+const TMP_STORE_PATH = path.join(os.tmpdir(), "hezlee-store.json");
+let memoryStore: StoreShape | null = null;
+
+function hydrateStore(parsed: Partial<StoreShape>): StoreShape {
+  const rawProducts =
+    Array.isArray(parsed.products) && parsed.products.length
+      ? parsed.products
+      : defaultProducts;
+  const products = rawProducts.map((item) => {
+    const def = defaultProducts.find((d) => d.slug === item.slug);
+    return {
+      ...item,
+      gallery:
+        Array.isArray(item.gallery) && item.gallery.length
+          ? item.gallery
+          : def?.gallery || [item.image],
+    };
+  });
+  const sitePhotos: SitePhotosMap = {
+    ...DEFAULT_SITE_PHOTOS,
+    ...(parsed.sitePhotos || {}),
+  };
+  return {
+    products,
+    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+    sitePhotos,
+    reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
+  };
+}
 
 async function readStore(): Promise<StoreShape> {
-  try {
-    const raw = await fs.readFile(STORE_PATH, "utf8");
-    const parsed = JSON.parse(raw) as Partial<StoreShape>;
-    const rawProducts =
-      Array.isArray(parsed.products) && parsed.products.length
-        ? parsed.products
-        : defaultProducts;
-    const products = rawProducts.map((item) => {
-      const def = defaultProducts.find((d) => d.slug === item.slug);
-      return {
-        ...item,
-        gallery:
-          Array.isArray(item.gallery) && item.gallery.length
-            ? item.gallery
-            : def?.gallery || [item.image],
-      };
-    });
-    const sitePhotos: SitePhotosMap = {
-      ...DEFAULT_SITE_PHOTOS,
-      ...(parsed.sitePhotos || {}),
-    };
-    return {
-      products,
-      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-      sitePhotos,
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
-    };
-  } catch {
-    const initial: StoreShape = {
-      products: defaultProducts,
-      orders: [],
-      sitePhotos: { ...DEFAULT_SITE_PHOTOS },
-      reviews: [],
-    };
-    await writeStore(initial);
-    return initial;
+  if (memoryStore) return memoryStore;
+
+  for (const candidatePath of [STORE_PATH, TMP_STORE_PATH]) {
+    try {
+      const raw = await fs.readFile(candidatePath, "utf8");
+      const hydrated = hydrateStore(JSON.parse(raw) as Partial<StoreShape>);
+      memoryStore = hydrated;
+      return hydrated;
+    } catch {
+      // Try next storage location
+    }
   }
+
+  const initial: StoreShape = {
+    products: defaultProducts,
+    orders: [],
+    sitePhotos: { ...DEFAULT_SITE_PHOTOS },
+    reviews: [],
+  };
+  await writeStore(initial);
+  return initial;
 }
 
 async function writeStore(data: StoreShape): Promise<void> {
-  await fs.mkdir(path.dirname(STORE_PATH), { recursive: true });
-  await fs.writeFile(STORE_PATH, JSON.stringify(data, null, 2), "utf8");
+  memoryStore = data;
+  const payload = JSON.stringify(data, null, 2);
+  try {
+    await fs.mkdir(path.dirname(STORE_PATH), { recursive: true });
+    await fs.writeFile(STORE_PATH, payload, "utf8");
+  } catch {
+    // On read-only serverless filesystems (e.g. Vercel), fall back to /tmp & memory
+    try {
+      await fs.writeFile(TMP_STORE_PATH, payload, "utf8");
+    } catch {
+      // Keep in-memory store without throwing 500
+    }
+  }
 }
 
 export async function getSitePhotos(): Promise<SitePhotosMap> {
