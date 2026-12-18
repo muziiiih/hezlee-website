@@ -32,6 +32,11 @@ export interface StoredOrder {
   razorpay_order_id?: string | null;
   razorpay_payment_id?: string | null;
   upi_reference?: string | null;
+  cancel_request_status?: "none" | "pending" | "approved" | "rejected";
+  cancel_reason?: string | null;
+  cancel_requested_at?: string | null;
+  status_before_cancel?: string | null;
+  cancel_admin_note?: string | null;
   tracking_id: string | null;
   created_at: string;
   updated_at?: string;
@@ -249,6 +254,11 @@ export async function updateOrderTracking(
     razorpay_order_id?: string | null;
     razorpay_payment_id?: string | null;
     upi_reference?: string | null;
+    cancel_request_status?: "none" | "pending" | "approved" | "rejected";
+    cancel_reason?: string | null;
+    cancel_requested_at?: string | null;
+    status_before_cancel?: string | null;
+    cancel_admin_note?: string | null;
   }
 ): Promise<StoredOrder | null> {
   const store = await readStore();
@@ -277,6 +287,26 @@ export async function updateOrderTracking(
       updates.upi_reference !== undefined
         ? updates.upi_reference
         : current.upi_reference,
+    cancel_request_status:
+      updates.cancel_request_status !== undefined
+        ? updates.cancel_request_status
+        : current.cancel_request_status,
+    cancel_reason:
+      updates.cancel_reason !== undefined
+        ? updates.cancel_reason
+        : current.cancel_reason,
+    cancel_requested_at:
+      updates.cancel_requested_at !== undefined
+        ? updates.cancel_requested_at
+        : current.cancel_requested_at,
+    status_before_cancel:
+      updates.status_before_cancel !== undefined
+        ? updates.status_before_cancel
+        : current.status_before_cancel,
+    cancel_admin_note:
+      updates.cancel_admin_note !== undefined
+        ? updates.cancel_admin_note
+        : current.cancel_admin_note,
     updated_at: new Date().toISOString(),
   };
   store.orders[idx] = updated;

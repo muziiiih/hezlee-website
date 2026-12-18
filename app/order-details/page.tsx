@@ -12,6 +12,8 @@ import {
   Truck,
   Phone,
   Mail,
+  XCircle,
+  AlertCircle,
 } from "lucide-react";
 import { launchRazorpayCheckout } from "@/lib/razorpay-client";
 
@@ -36,6 +38,11 @@ interface OrderRecord {
   payment_method?: string;
   razorpay_payment_id?: string | null;
   upi_reference?: string | null;
+  cancel_request_status?: "none" | "pending" | "approved" | "rejected";
+  cancel_reason?: string | null;
+  cancel_requested_at?: string | null;
+  status_before_cancel?: string | null;
+  cancel_admin_note?: string | null;
   created_at?: string;
   order_items?: OrderItem[];
 }
@@ -72,6 +79,10 @@ export default function OrderDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [payingOrder, setPayingOrder] = useState(false);
   const [payMsg, setPayMsg] = useState("");
+  const [showCancelBox, setShowCancelBox] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelMsg, setCancelMsg] = useState("");
   const [error, setError] = useState("");
 
   function readLocalLastOrder(): OrderRecord | null {
@@ -209,9 +220,64 @@ export default function OrderDetailsPage() {
     }
   }
 
+  async function handleRequestCancel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    setCancelling(true);
+    setCancelMsg("");
+    setError("");
+    try {
+      const res = await fetch("/api/orders/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: selectedOrder.id,
+          reference: selectedOrder.reference,
+          reason: cancelReason,
+        }),
+      });
+      const data = (await res.json()) as {
+        order?: OrderRecord;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.order) {
+        setError(data.error || "Could not submit cancellation request.");
+        return;
+      }
+      setSelectedOrder(data.order);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.reference === data.order!.reference ? data.order! : o
+        )
+      );
+      setShowCancelBox(false);
+      setCancelReason("");
+      setCancelMsg(
+        data.message ||
+          "Cancellation request sent to HEZLEE admin for approval."
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  const effectiveStageStatus =
+    selectedOrder?.status === "cancellation_requested"
+      ? selectedOrder.status_before_cancel || "confirmed"
+      : selectedOrder?.status || "confirmed";
+
   const activeStageIndex = selectedOrder
-    ? Math.max(0, STAGES.indexOf(selectedOrder.status))
+    ? Math.max(0, STAGES.indexOf(effectiveStageStatus))
     : 0;
+
+  const canRequestCancel = Boolean(
+    selectedOrder &&
+      selectedOrder.status !== "cancelled" &&
+      selectedOrder.status !== "delivered" &&
+      selectedOrder.status !== "cancellation_requested" &&
+      selectedOrder.cancel_request_status !== "pending"
+  );
 
   return (
     <main className="page wrap hz-order-page">
@@ -296,6 +362,42 @@ export default function OrderDetailsPage() {
                 ) : null}
               </div>
             </div>
+
+            {selectedOrder.status === "cancellation_requested" ||
+            selectedOrder.cancel_request_status === "pending" ? (
+              <div className="hz-cancel-banner is-pending">
+                <AlertCircle size={17} />
+                <div>
+                  <strong>Cancellation Pending Admin Approval</strong>
+                  <p>
+                    Your order stays placed and active unless HEZLEE admin approves cancellation.
+                    {selectedOrder.cancel_reason
+                      ? ` Reason: "${selectedOrder.cancel_reason}"`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+            ) : selectedOrder.status === "cancelled" ? (
+              <div className="hz-cancel-banner is-cancelled">
+                <XCircle size={17} />
+                <div>
+                  <strong>Order Cancelled (Approved by Admin)</strong>
+                  {selectedOrder.cancel_admin_note ? (
+                    <p>{selectedOrder.cancel_admin_note}</p>
+                  ) : null}
+                </div>
+              </div>
+            ) : selectedOrder.cancel_request_status === "rejected" ? (
+              <div className="hz-cancel-banner is-kept">
+                <CheckCircle2 size={17} />
+                <div>
+                  <strong>Cancellation Not Approved — Order Remains Placed</strong>
+                  {selectedOrder.cancel_admin_note ? (
+                    <p>{selectedOrder.cancel_admin_note}</p>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
 
             <div className="hz-order-timeline">
               {STAGES.map((stage, idx) => {
@@ -407,9 +509,15 @@ export default function OrderDetailsPage() {
                 {payMsg}
               </p>
             ) : null}
+            {cancelMsg ? (
+              <p className="hz-notice" style={{ marginTop: 12 }}>
+                {cancelMsg}
+              </p>
+            ) : null}
 
             <div className="hz-order-actions">
               {selectedOrder.payment_status !== "paid" &&
+              selectedOrder.status !== "cancelled" &&
               selectedOrder.id &&
               Number(selectedOrder.total) > 0 ? (
                 <button
@@ -423,6 +531,49 @@ export default function OrderDetailsPage() {
                     ? "Opening Online Pay…"
                     : `Pay ₹${selectedOrder.total} Online Now`}
                 </button>
+              ) : null}
+              {canRequestCancel ? (
+                showCancelBox ? (
+                  <form className="hz-cancel-form" onSubmit={handleRequestCancel}>
+                    <label>
+                      Reason for cancellation (optional)
+                      <input
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        placeholder="e.g. Ordered wrong size or changed mind"
+                        maxLength={300}
+                      />
+                    </label>
+                    <p className="muted" style={{ margin: "6px 0 10px" }}>
+                      Note: Cancellation requires HEZLEE admin approval. If not approved, your order stays placed.
+                    </p>
+                    <div className="actions" style={{ marginTop: 0, gap: 8 }}>
+                      <button
+                        type="submit"
+                        className="button primary"
+                        style={{ background: "#a33326", borderColor: "#a33326" }}
+                        disabled={cancelling}
+                      >
+                        {cancelling ? "Sending Request…" : "Submit Cancel Request"}
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => setShowCancelBox(false)}
+                      >
+                        Keep Order
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    className="button secondary full hz-cancel-trigger"
+                    onClick={() => setShowCancelBox(true)}
+                  >
+                    <XCircle size={15} style={{ marginRight: 7 }} /> Request Order Cancellation
+                  </button>
+                )
               ) : null}
               <a
                 href={`https://wa.me/919946429595?text=${encodeURIComponent(

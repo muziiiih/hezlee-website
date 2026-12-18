@@ -52,6 +52,9 @@ type AdminOrder = {
   payment_method?: string;
   razorpay_payment_id?: string | null;
   upi_reference?: string | null;
+  cancel_request_status?: "none" | "pending" | "approved" | "rejected";
+  cancel_reason?: string | null;
+  cancel_admin_note?: string | null;
   created_at: string;
 };
 
@@ -391,6 +394,42 @@ export default function AdminPage() {
       load();
     } else {
       setError(j.error || "Could not update payment status.");
+    }
+  }
+
+  async function decideCancelRequest(
+    order: AdminOrder,
+    action: "approve" | "reject"
+  ) {
+    setNotice("");
+    setError("");
+    const admin_note = prompt(
+      action === "approve"
+        ? "Optional note for customer (Approved cancellation):"
+        : "Optional note for customer (Why cancellation is not approved — order remains placed):",
+      ""
+    );
+    if (admin_note === null) return;
+    const r = await fetch("/api/admin/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: order.id || order.reference,
+        reference: order.reference,
+        cancel_action: action,
+        admin_note,
+      }),
+    });
+    const j = await r.json();
+    if (r.ok) {
+      setNotice(
+        action === "approve"
+          ? `Approved cancellation for order ${order.reference}.`
+          : `Rejected cancellation for ${order.reference} — order stays placed.`
+      );
+      load();
+    } else {
+      setError(j.error || "Could not process cancellation decision.");
     }
   }
 
@@ -945,7 +984,7 @@ export default function AdminPage() {
                       {o.customer_name || "Customer"} {o.phone ? `· ${o.phone}` : ""}
                     </p>
                     <p>
-                      ₹{o.total || 0} · {o.payment_status} · <strong>{o.status}</strong>
+                      ₹{o.total || 0} · {o.payment_status} · <strong>{o.status.replaceAll("_", " ")}</strong>
                     </p>
                     {o.razorpay_payment_id || o.upi_reference ? (
                       <p style={{ fontSize: 12 }}>
@@ -954,10 +993,46 @@ export default function AdminPage() {
                           : `UPI UTR: ${o.upi_reference}`}
                       </p>
                     ) : null}
+                    {o.cancel_request_status === "pending" ||
+                    o.status === "cancellation_requested" ? (
+                      <div className="hz-cancel-banner is-pending" style={{ margin: "8px 0" }}>
+                        <AlertCircle size={15} />
+                        <div>
+                          <strong>Customer Requested Cancellation</strong>
+                          <p>
+                            {o.cancel_reason || "No reason provided"} — Waiting for your approval.
+                          </p>
+                        </div>
+                      </div>
+                    ) : o.cancel_request_status === "rejected" ? (
+                      <p className="muted" style={{ fontSize: 12 }}>
+                        Cancel rejected by admin · Order stays placed
+                      </p>
+                    ) : null}
                     <p>
                       Tracking ID: <strong>{o.tracking_id || "Not assigned"}</strong>
                     </p>
                     <div className="actions">
+                      {o.cancel_request_status === "pending" ||
+                      o.status === "cancellation_requested" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="button primary"
+                            style={{ background: "#a33326", borderColor: "#a33326" }}
+                            onClick={() => decideCancelRequest(o, "approve")}
+                          >
+                            Approve Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => decideCancelRequest(o, "reject")}
+                          >
+                            Reject Cancel (Keep Placed)
+                          </button>
+                        </>
+                      ) : null}
                       <button
                         type="button"
                         className="button secondary"
@@ -965,7 +1040,7 @@ export default function AdminPage() {
                       >
                         Update Status / Tracking ID
                       </button>
-                      {o.payment_status !== "paid" ? (
+                      {o.payment_status !== "paid" && o.status !== "cancelled" ? (
                         <button
                           type="button"
                           className="button primary"

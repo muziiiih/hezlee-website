@@ -17,6 +17,7 @@ const ALLOWED_STATUSES = [
   "shipped",
   "out_for_delivery",
   "delivered",
+  "cancellation_requested",
   "cancelled",
   "refunded",
 ];
@@ -122,13 +123,51 @@ export async function PATCH(req: Request) {
 
   const body = await req.json();
   const idOrRef = String(body.id || body.reference || "").trim();
-  const status = String(body.status || "");
-  const tracking_id =
-    body.tracking_id !== undefined && String(body.tracking_id).trim() !== ""
-      ? String(body.tracking_id).trim()
+  const cancelAction =
+    body.cancel_action === "approve" || body.cancel_action === "reject"
+      ? (body.cancel_action as "approve" | "reject")
       : null;
 
-  if (!idOrRef || !ALLOWED_STATUSES.includes(status)) {
+  if (!idOrRef) {
+    return NextResponse.json({ error: "Invalid order update" }, { status: 400 });
+  }
+
+  const allOrders = await getAllOrders();
+  const existing = allOrders.find(
+    (o) => o.id === idOrRef || o.reference === idOrRef
+  );
+
+  let status = String(body.status || "");
+  let cancelRequestStatus: "none" | "pending" | "approved" | "rejected" | undefined;
+  let cancelAdminNote: string | null | undefined;
+
+  if (cancelAction === "approve") {
+    status = "cancelled";
+    cancelRequestStatus = "approved";
+    cancelAdminNote =
+      typeof body.admin_note === "string" && body.admin_note.trim()
+        ? body.admin_note.trim()
+        : "Cancellation approved by admin";
+  } else if (cancelAction === "reject") {
+    // If admin does not approve cancellation, keep the order placed at its prior active stage
+    const prior = existing?.status_before_cancel;
+    status =
+      prior && prior !== "cancellation_requested" && prior !== "cancelled"
+        ? prior
+        : "confirmed";
+    cancelRequestStatus = "rejected";
+    cancelAdminNote =
+      typeof body.admin_note === "string" && body.admin_note.trim()
+        ? body.admin_note.trim()
+        : "Cancellation request not approved — order remains placed";
+  }
+
+  const tracking_id =
+    body.tracking_id !== undefined
+      ? String(body.tracking_id || "").trim() || null
+      : existing?.tracking_id ?? null;
+
+  if (!ALLOWED_STATUSES.includes(status)) {
     return NextResponse.json({ error: "Invalid order update" }, { status: 400 });
   }
 
@@ -136,6 +175,8 @@ export async function PATCH(req: Request) {
     status,
     tracking_id,
     payment_status: body.payment_status,
+    ...(cancelRequestStatus ? { cancel_request_status: cancelRequestStatus } : {}),
+    ...(cancelAdminNote !== undefined ? { cancel_admin_note: cancelAdminNote } : {}),
   });
 
   if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
