@@ -173,6 +173,8 @@ export async function POST(request: Request) {
     });
 
     // Persist to Supabase Postgres when SUPABASE_SERVICE_ROLE_KEY is configured
+    let dbSynced = false;
+    let dbError: string | null = null;
     if (
       process.env.SUPABASE_SERVICE_ROLE_KEY &&
       process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -181,39 +183,72 @@ export async function POST(request: Request) {
         const admin = createAdminClient();
         const dbPaymentStatus =
           paymentStatus === "upi_submitted" ? "pending" : paymentStatus;
-        await admin.from("orders").insert({
-          id: orderId,
+        const baseAddrObj =
+          typeof deliveryAddress === "object" && deliveryAddress
+            ? { ...deliveryAddress, _payment_method: paymentMethod, _upi_reference: upiReference }
+            : { raw: deliveryAddress };
+
+        const { data: existingDb } = await admin
+          .from("orders")
+          .select("id")
+          .eq("reference", reference)
+          .maybeSingle();
+
+        const orderPayload = {
           user_id: user.source === "supabase" ? user.id : null,
           reference,
           customer_name: customerName,
           phone,
           email,
-          delivery_address:
-            typeof deliveryAddress === "object"
-              ? { ...deliveryAddress, _payment_method: paymentMethod, _upi_reference: upiReference }
-              : { raw: deliveryAddress },
+          delivery_address: baseAddrObj,
           subtotal,
           delivery_fee: 0,
           total: subtotal,
           status: "confirmed",
           payment_status: dbPaymentStatus,
           channel: "website",
-        });
-        await admin.from("order_items").insert(
-          orderItems.map((it: (typeof orderItems)[number]) => ({
-            order_id: orderId,
-            product_name: it.product_name,
-            selected_size: it.selected_size,
-            quantity: it.quantity,
-            unit_price: it.unit_price,
-          }))
-        );
-      } catch {
-        // Local/serverless store already recorded the order
+        };
+
+        const { data: savedDbOrder, error: orderErr } = existingDb?.id
+          ? await admin
+              .from("orders")
+              .update(orderPayload)
+              .eq("id", existingDb.id)
+              .select("id")
+              .single()
+          : await admin
+              .from("orders")
+              .insert({ id: orderId, ...orderPayload })
+              .select("id")
+              .single();
+
+        if (orderErr) {
+          dbError = orderErr.message;
+        } else {
+          dbSynced = true;
+          const targetOrderId = savedDbOrder?.id || orderId;
+          const { count } = await admin
+            .from("order_items")
+            .select("id", { count: "exact", head: true })
+            .eq("order_id", targetOrderId);
+          if (!count) {
+            await admin.from("order_items").insert(
+              orderItems.map((it: (typeof orderItems)[number]) => ({
+                order_id: targetOrderId,
+                product_name: it.product_name,
+                selected_size: it.selected_size,
+                quantity: it.quantity,
+                unit_price: it.unit_price,
+              }))
+            );
+          }
+        }
+      } catch (err) {
+        dbError = err instanceof Error ? err.message : "Database write failed";
       }
     }
 
-    return NextResponse.json({ order: saved });
+    return NextResponse.json({ order: saved, dbSynced, dbError });
   } catch {
     return NextResponse.json({ error: "Could not record order." }, { status: 500 });
   }

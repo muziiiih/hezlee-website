@@ -196,29 +196,74 @@ export async function POST(request: Request) {
 
     if (hasServiceRole) {
       try {
+        const admin = createAdminClient();
         const baseAddr =
           (dbRow?.delivery_address && typeof dbRow.delivery_address === "object"
             ? dbRow.delivery_address
             : typeof existing.delivery_address === "object"
             ? existing.delivery_address
             : { raw: String(existing.delivery_address || "") }) as Record<string, unknown>;
-        await createAdminClient()
-          .from("orders")
-          .update({
-            status: "cancellation_requested",
-            delivery_address: {
-              ...baseAddr,
-              _cancel: {
-                status: "pending",
-                reason: cancelReasonText,
-                requested_at: requestedAt,
-                status_before_cancel: statusBefore,
-                admin_note: null,
-              },
-            },
-            updated_at: requestedAt,
-          })
-          .or(`id.eq.${existing.id},reference.eq.${existing.reference}`);
+        const nextAddr = {
+          ...baseAddr,
+          _cancel: {
+            status: "pending",
+            reason: cancelReasonText,
+            requested_at: requestedAt,
+            status_before_cancel: statusBefore,
+            admin_note: null,
+          },
+        };
+
+        if (dbRow) {
+          await admin
+            .from("orders")
+            .update({
+              status: "cancellation_requested",
+              delivery_address: nextAddr,
+              updated_at: requestedAt,
+            })
+            .eq("id", dbRow.id);
+        } else {
+          const { data: inserted } = await admin
+            .from("orders")
+            .insert({
+              id: existing.id,
+              user_id: user.source === "supabase" ? user.id : null,
+              reference: existing.reference,
+              customer_name: existing.customer_name || user.name || "Customer",
+              phone: existing.phone || "",
+              email: existing.email || user.email,
+              delivery_address: nextAddr,
+              subtotal: existing.subtotal || existing.total || 0,
+              delivery_fee: existing.delivery_fee || 0,
+              total: existing.total || 0,
+              status: "cancellation_requested",
+              payment_status:
+                existing.payment_status === "paid" ? "paid" : "pending",
+              channel: "website",
+              updated_at: requestedAt,
+            })
+            .select("id")
+            .single();
+
+          if (inserted?.id && existing.order_items?.length) {
+            const { count } = await admin
+              .from("order_items")
+              .select("id", { count: "exact", head: true })
+              .eq("order_id", inserted.id);
+            if (!count) {
+              await admin.from("order_items").insert(
+                existing.order_items.map((it) => ({
+                  order_id: inserted.id,
+                  product_name: it.product_name,
+                  selected_size: it.selected_size,
+                  quantity: it.quantity,
+                  unit_price: it.unit_price,
+                }))
+              );
+            }
+          }
+        }
       } catch {
         // Store already updated
       }

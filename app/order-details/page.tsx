@@ -134,10 +134,57 @@ export default function OrderDetailsPage() {
         if (res.ok) {
           const data = (await res.json()) as { orders?: OrderRecord[] };
           const list = data.orders || [];
-          const combined =
-            localOrder && !list.some((o) => o.reference === localOrder.reference)
-              ? [localOrder, ...list]
-              : list;
+          let syncedOrder: OrderRecord | null = null;
+          const missingLocal =
+            localOrder && !list.some((o) => o.reference === localOrder.reference);
+          if (missingLocal && localOrder.order_items?.length) {
+            try {
+              const syncRes = await fetch("/api/orders", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  reference: localOrder.reference,
+                  customer_name: localOrder.customer_name,
+                  phone: localOrder.phone,
+                  email: localOrder.email,
+                  delivery_address: localOrder.delivery_address,
+                  payment_method: "online_razorpay",
+                  items: localOrder.order_items.map((it) => ({
+                    name: it.product_name,
+                    size: it.selected_size,
+                    qty: it.quantity,
+                    unit_price: it.unit_price,
+                  })),
+                }),
+              });
+              if (syncRes.ok) {
+                const syncData = (await syncRes.json()) as { order?: OrderRecord };
+                syncedOrder = syncData.order || null;
+                if (
+                  localOrder.cancel_request_status === "pending" ||
+                  localOrder.status === "cancellation_requested"
+                ) {
+                  const cancelRes = await fetch("/api/orders/cancel", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      reference: localOrder.reference,
+                      reason: localOrder.cancel_reason || "Customer requested order cancellation",
+                    }),
+                  });
+                  if (cancelRes.ok) {
+                    const cancelData = (await cancelRes.json()) as { order?: OrderRecord };
+                    if (cancelData.order) syncedOrder = cancelData.order;
+                  }
+                }
+              }
+            } catch {
+              // Keep local display even if offline
+            }
+          }
+          const combined = missingLocal
+            ? [syncedOrder || localOrder, ...list]
+            : list;
           setOrders(combined);
           if (combined.length > 0) setSelectedOrder(combined[0]);
         } else if (localOrder) {
