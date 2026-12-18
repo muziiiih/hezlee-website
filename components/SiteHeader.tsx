@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ShoppingBag, Menu, X, ShieldCheck } from "lucide-react";
 import { useCart } from "./CartProvider";
 import { useEffect, useState } from "react";
+import HezleeLogo from "./HezleeLogo";
 
 export default function SiteHeader() {
   const { count } = useCart();
@@ -34,12 +35,7 @@ export default function SiteHeader() {
       </div>
       <nav className="nav wrap">
         <Link href="/" className="wordmark" aria-label="HEZLEE home">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/hezlee-logo.png"
-            alt="HEZLEE"
-            className="hz-header-logo"
-          />
+          <HezleeLogo className="hz-header-logo-svg" />
           <span>natural cotton feel</span>
         </Link>
         <button

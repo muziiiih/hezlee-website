@@ -670,6 +670,11 @@ input, select, textarea { min-width:0; }
   position: relative;
   z-index: 4;
   text-align: center;
+  color: #2f1f14;
+}
+
+.hz-silk-auth.is-evening .hz-silk-brand {
+  color: #f6ebde;
 }
 
 .hz-two-leaves {
@@ -709,39 +714,72 @@ input, select, textarea { min-width:0; }
   padding: 2px 4px;
 }
 
-.hz-auth-real-logo {
-  height: clamp(62px, 6.2vw, 90px);
+.hz-auth-logo-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.hz-auth-logo-svg {
+  height: clamp(64px, 6.4vw, 94px);
   width: auto;
   max-width: min(250px, 68vw);
-  object-fit: contain;
   display: block;
-  margin: 0 auto 2px;
-  filter: drop-shadow(0 6px 14px rgba(100, 20, 119, 0.14));
+  color: inherit;
 }
 
-.hz-silk-auth.is-evening .hz-auth-real-logo {
-  filter: brightness(0) invert(0.94) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
+.hz-logo-part {
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  will-change: opacity, clip-path;
 }
 
-.hz-header-logo {
+.hz-logo-part.is-static-shown {
+  opacity: 1;
+  clip-path: none;
+}
+
+.hz-header-logo-svg {
   height: 44px;
   width: auto;
-  object-fit: contain;
   display: block;
   margin: 0 auto;
+  color: inherit;
 }
 
-.hz-footer-logo-img {
+.hz-footer-logo-svg {
   height: 46px;
   width: auto;
-  object-fit: contain;
   display: block;
   margin-bottom: 10px;
-  filter: brightness(0) invert(0.94);
+  color: inherit;
+}
+
+.hz-home-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #2f1f14;
+}
+
+.hz-home-hero-logo {
+  height: 36px;
+  width: auto;
+  display: block;
+  color: inherit;
+}
+
+.hz-closing-logo {
+  height: 48px;
+  width: auto;
+  display: block;
+  margin: 0 auto 10px;
+  color: #f7ead8;
 }
 
 @media (max-width: 600px) {
-  .hz-header-logo {
+  .hz-header-logo-svg {
     height: 36px;
   }
 }
@@ -1380,7 +1418,8 @@ input, select, textarea { min-width:0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hz-wch {
+  .hz-wch,
+  .hz-logo-part {
     opacity: 1 !important;
     clip-path: none !important;
     transform: none !important;

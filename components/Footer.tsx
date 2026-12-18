@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HezleeLogo from "./HezleeLogo";
 
 export default function Footer() {
   return (
@@ -6,12 +7,7 @@ export default function Footer() {
       <div className="wrap footer-grid">
         <div>
           <div className="footer-logo">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/hezlee-logo.png"
-              alt="HEZLEE"
-              className="hz-footer-logo-img"
-            />
+            <HezleeLogo className="hz-footer-logo-svg" />
           </div>
           <p>Natural cotton feel</p>
           <p>Thoughtful comfort, care, and confidence made for every day.</p>

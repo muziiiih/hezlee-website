@@ -5,6 +5,7 @@ import { categories } from "@/lib/products";
 import { getAllProducts, getSitePhotos } from "@/lib/catalog-store";
 import type { SitePhotoKey } from "@/lib/site-photos";
 import ProductCard from "@/components/ProductCard";
+import HezleeLogo from "@/components/HezleeLogo";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +72,10 @@ export default async function Home() {
           <div className="hz-hero-left-spacer" aria-hidden="true" />
 
           <div className="hz-home-copy hz-hero-right-copy hz-anim-rise">
-            <span className="eyebrow">HEZLEE · NATURAL COTTON FEEL</span>
+            <div className="hz-home-brand-row">
+              <HezleeLogo className="hz-home-hero-logo" />
+              <span className="eyebrow">NATURAL COTTON FEEL</span>
+            </div>
             <h1>
               Feel the Comfort.
               <br />
@@ -306,7 +310,8 @@ export default async function Home() {
       {/* Closing Banner */}
       <section className="closing-banner">
         <div>
-          <span className="eyebrow">HEZLEE · NATURAL COTTON FEEL</span>
+          <HezleeLogo className="hz-closing-logo" />
+          <span className="eyebrow">NATURAL COTTON FEEL</span>
           <h2>Made for everyday comfort and confidence.</h2>
           <p>Experience gentle cotton-feel essentials crafted with care.</p>
           <Link className="button light" href="/shop">

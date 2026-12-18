@@ -23,6 +23,7 @@ import PhotorealGirl, {
   type GirlPoseKey,
   type PhotorealGirlRefs,
 } from "@/components/PhotorealGirl";
+import HezleeLogo, { HEZLEE_LOGO_PARTS } from "@/components/HezleeLogo";
 
 type AuthMode = "signin" | "register";
 type AuthStage = "input" | "otp";
@@ -47,7 +48,9 @@ const SEGMENT_INDEX: Record<string, number> = Object.fromEntries(
   WRITING_SEGMENTS.map((seg, idx) => [seg.id, idx])
 );
 
+const LOGO_PART_COUNT = HEZLEE_LOGO_PARTS.length;
 const TOTAL_CHARS = WRITING_SEGMENTS.reduce((sum, s) => sum + s.text.length, 0);
+const TOTAL_STEPS = LOGO_PART_COUNT + TOTAL_CHARS;
 
 // Continuous 40-second loop:
 // 0 - 18s: WRITING (0-15.5s back view writing all text, 15.5-18s happy turn admiring text)
@@ -198,6 +201,7 @@ export default function HezleeAuthPage({
 
   const stageRef = useRef<HTMLElement | null>(null);
   const welcomeRef = useRef<HTMLDivElement | null>(null);
+  const logoPartElsRef = useRef<(SVGPathElement | null)[]>([]);
   const charElsRef = useRef<(HTMLSpanElement | null)[][]>(
     WRITING_SEGMENTS.map(() => [])
   );
@@ -219,6 +223,10 @@ export default function HezleeAuthPage({
     eraserGroupRef: useRef<SVGGElement>(null),
     sparkRef: useRef<SVGGElement>(null),
     notesRef: useRef<HTMLDivElement>(null),
+  };
+
+  const registerLogoPartEl = (partIdx: number, el: SVGPathElement | null) => {
+    logoPartElsRef.current[partIdx] = el;
   };
 
   const registerCharEl = (segIdx: number, charIdx: number, el: HTMLSpanElement | null) => {
@@ -258,7 +266,39 @@ export default function HezleeAuthPage({
     };
 
     const setSegmentCharProgress = (globalProgress: number, eraseMode: boolean) => {
-      let cursor = 0;
+      const globalStep = globalProgress * TOTAL_STEPS;
+
+      for (let i = 0; i < LOGO_PART_COUNT; i++) {
+        const el = logoPartElsRef.current[i];
+        if (!el) continue;
+        const partFrac = clamp01(globalStep - i);
+        if (!eraseMode) {
+          if (partFrac <= 0.01) {
+            el.style.opacity = "0";
+            el.style.clipPath = "inset(0 100% 0 0)";
+          } else if (partFrac >= 0.99) {
+            el.style.opacity = "1";
+            el.style.clipPath = "none";
+          } else {
+            el.style.opacity = "1";
+            el.style.clipPath = `inset(0 ${Math.round((1 - partFrac) * 100)}% 0 0)`;
+          }
+        } else {
+          const remaining = 1 - partFrac;
+          if (remaining <= 0.01) {
+            el.style.opacity = "0";
+            el.style.clipPath = "inset(0 0 0 100%)";
+          } else if (partFrac <= 0.01) {
+            el.style.opacity = "1";
+            el.style.clipPath = "none";
+          } else {
+            el.style.opacity = "1";
+            el.style.clipPath = `inset(0 0 0 ${Math.round(partFrac * 100)}%)`;
+          }
+        }
+      }
+
+      let cursor = LOGO_PART_COUNT;
       for (let s = 0; s < WRITING_SEGMENTS.length; s++) {
         const list = charElsRef.current[s] || [];
         const len = WRITING_SEGMENTS[s].text.length;
@@ -266,7 +306,7 @@ export default function HezleeAuthPage({
           const el = list[c];
           if (!el) continue;
           const idxPos = cursor + c;
-          const charFrac = clamp01(globalProgress * TOTAL_CHARS - idxPos);
+          const charFrac = clamp01(globalStep - idxPos);
           if (!eraseMode) {
             if (charFrac <= 0.01) {
               el.style.opacity = "0";
@@ -294,18 +334,29 @@ export default function HezleeAuthPage({
         }
         const sfx = suffixElsRef.current[s];
         if (sfx) {
-          const endFrac = clamp01(globalProgress * TOTAL_CHARS - (cursor + len - 0.3));
+          const endFrac = clamp01(globalStep - (cursor + len - 0.3));
           const shown = eraseMode ? endFrac < 0.5 : endFrac > 0.5;
           sfx.style.opacity = shown ? "1" : "0";
-          sfx.style.clipPath = shown ? "inset(0 0% 0 0)" : "inset(0 100% 0 0)";
+          sfx.style.clipPath = shown ? "none" : "inset(0 100% 0 0)";
         }
         cursor += len;
       }
     };
 
-    const getCharAtGlobalFraction = (frac: number) => {
-      const targetIdx = Math.min(TOTAL_CHARS - 1, Math.max(0, Math.floor(frac * TOTAL_CHARS)));
-      let cursor = 0;
+    const getCharAtGlobalFraction = (frac: number): {
+      el: HTMLElement | SVGElement | null;
+      ch: string;
+      localFrac: number;
+    } => {
+      const targetIdx = Math.min(TOTAL_STEPS - 1, Math.max(0, Math.floor(frac * TOTAL_STEPS)));
+      if (targetIdx < LOGO_PART_COUNT) {
+        return {
+          el: logoPartElsRef.current[targetIdx] || null,
+          ch: "L",
+          localFrac: clamp01(frac * TOTAL_STEPS - targetIdx),
+        };
+      }
+      let cursor = LOGO_PART_COUNT;
       for (let s = 0; s < WRITING_SEGMENTS.length; s++) {
         const len = WRITING_SEGMENTS[s].text.length;
         if (targetIdx < cursor + len) {
@@ -313,12 +364,12 @@ export default function HezleeAuthPage({
           return {
             el: charElsRef.current[s]?.[c] || null,
             ch: WRITING_SEGMENTS[s].text[c],
-            localFrac: clamp01(frac * TOTAL_CHARS - targetIdx),
+            localFrac: clamp01(frac * TOTAL_STEPS - targetIdx),
           };
         }
         cursor += len;
       }
-      return { el: charElsRef.current[0]?.[0] || null, ch: "H", localFrac: 0 };
+      return { el: logoPartElsRef.current[0] || charElsRef.current[0]?.[0] || null, ch: "H", localFrac: 0 };
     };
 
     const step = (now: number) => {
@@ -473,7 +524,7 @@ export default function HezleeAuthPage({
             setActivePose(t < 30350 ? "side-left" : "back");
             showArm = t >= 30350;
             armTool = "eraser";
-            const firstEl = charElsRef.current[0]?.[0];
+            const firstEl = logoPartElsRef.current[0] || charElsRef.current[0]?.[0];
             if (firstEl) {
               const tRect = firstEl.getBoundingClientRect();
               desiredGirlX = Math.max(6, tRect.left - cRect.left - 94 * scaleX);
@@ -759,12 +810,14 @@ export default function HezleeAuthPage({
         <section className="hz-silk-hero">
           <div className="hz-silk-hero-top">
             <div className="hz-silk-brand">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/hezlee-logo.png"
-                alt="HEZLEE"
-                className="hz-auth-real-logo"
-              />
+              <div className="hz-auth-logo-wrap">
+                <HezleeLogo
+                  className="hz-auth-logo-svg"
+                  animated
+                  reducedMotion={reducedMotion}
+                  registerPartEl={registerLogoPartEl}
+                />
+              </div>
               <div className="hz-silk-tagline">
                 <WrittenText segId="brandTag" {...wtProps} />
               </div>
