@@ -1,0 +1,457 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  CheckCircle2,
+  ClipboardList,
+  CreditCard,
+  MapPin,
+  Package,
+  Search,
+  Truck,
+  Phone,
+  Mail,
+} from "lucide-react";
+import { launchRazorpayCheckout } from "@/lib/razorpay-client";
+
+interface OrderItem {
+  product_name: string;
+  quantity: number;
+  selected_size: string;
+  unit_price?: number | null;
+}
+
+interface OrderRecord {
+  id?: string;
+  reference: string;
+  customer_name?: string;
+  phone?: string;
+  email?: string;
+  delivery_address?: Record<string, string> | string | null;
+  status: string;
+  tracking_id?: string | null;
+  total?: number | null;
+  payment_status?: string;
+  payment_method?: string;
+  razorpay_payment_id?: string | null;
+  upi_reference?: string | null;
+  created_at?: string;
+  order_items?: OrderItem[];
+}
+
+const STAGES = [
+  "confirmed",
+  "processing",
+  "packed",
+  "shipped",
+  "out_for_delivery",
+  "delivered",
+];
+
+function formatAddress(addr: OrderRecord["delivery_address"]): string {
+  if (!addr) return "Address on file";
+  if (typeof addr === "string") return addr;
+  return [
+    addr.house,
+    addr.locality,
+    addr.city,
+    addr.district,
+    addr.state,
+    addr.pin,
+    addr.landmark,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+export default function OrderDetailsPage() {
+  const [refInput, setRefInput] = useState("");
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [payingOrder, setPayingOrder] = useState(false);
+  const [payMsg, setPayMsg] = useState("");
+  const [error, setError] = useState("");
+
+  function readLocalLastOrder(): OrderRecord | null {
+    try {
+      const raw = localStorage.getItem("hezlee-last-order");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        ref?: string;
+        form?: Record<string, string>;
+        items?: Array<{ product: { name: string }; size: string; qty: number }>;
+      };
+      if (!parsed.ref) return null;
+      return {
+        reference: parsed.ref,
+        customer_name: parsed.form?.name,
+        phone: parsed.form?.phone,
+        email: parsed.form?.email,
+        delivery_address: parsed.form,
+        status: "confirmed",
+        payment_status: "pending confirmation",
+        order_items: (parsed.items || []).map((i) => ({
+          product_name: i.product.name,
+          selected_size: i.size,
+          quantity: i.qty,
+        })),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  useEffect(() => {
+    async function loadOrders() {
+      setLoading(true);
+      const localOrder = readLocalLastOrder();
+      try {
+        const res = await fetch("/api/orders");
+        if (res.ok) {
+          const data = (await res.json()) as { orders?: OrderRecord[] };
+          const list = data.orders || [];
+          const combined =
+            localOrder && !list.some((o) => o.reference === localOrder.reference)
+              ? [localOrder, ...list]
+              : list;
+          setOrders(combined);
+          if (combined.length > 0) setSelectedOrder(combined[0]);
+        } else if (localOrder) {
+          setOrders([localOrder]);
+          setSelectedOrder(localOrder);
+        }
+      } catch {
+        if (localOrder) {
+          setOrders([localOrder]);
+          setSelectedOrder(localOrder);
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadOrders();
+  }, []);
+
+  async function lookupOrder(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = refInput.trim();
+    if (!cleaned) return;
+    setError("");
+
+    const localMatch = orders.find(
+      (o) => o.reference.toLowerCase() === cleaned.toLowerCase()
+    );
+    if (localMatch) {
+      setSelectedOrder(localMatch);
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `/api/orders?reference=${encodeURIComponent(cleaned)}`
+      );
+      if (res.status === 401) {
+        setError("Please sign in to view your order details.");
+        return;
+      }
+      const data = (await res.json()) as { orders?: OrderRecord[] };
+      if (data.orders && data.orders.length > 0) {
+        setSelectedOrder(data.orders[0]);
+      } else {
+        setError(`No order found with reference "${cleaned}".`);
+      }
+    } catch {
+      setError("Unable to search order details right now.");
+    }
+  }
+
+  async function handlePayPendingOrder() {
+    if (!selectedOrder?.id) return;
+    setPayingOrder(true);
+    setPayMsg("");
+    setError("");
+    try {
+      const res = await launchRazorpayCheckout({
+        orderId: selectedOrder.id,
+        reference: selectedOrder.reference,
+        customerName: selectedOrder.customer_name || "HEZLEE Customer",
+        customerEmail: selectedOrder.email || "",
+        customerPhone: selectedOrder.phone || "",
+      });
+      setPayMsg(`Payment verified! Razorpay ID: ${res.paymentId}`);
+      setSelectedOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              payment_status: "paid",
+              payment_method: "online_razorpay",
+              razorpay_payment_id: res.paymentId,
+            }
+          : prev
+      );
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.reference === selectedOrder.reference
+            ? { ...o, payment_status: "paid", razorpay_payment_id: res.paymentId }
+            : o
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Online payment could not be completed."
+      );
+    } finally {
+      setPayingOrder(false);
+    }
+  }
+
+  const activeStageIndex = selectedOrder
+    ? Math.max(0, STAGES.indexOf(selectedOrder.status))
+    : 0;
+
+  return (
+    <main className="page wrap hz-order-page">
+      <div className="page-heading hz-anim-rise">
+        <span className="eyebrow">HEZLEE ORDER SUMMARY</span>
+        <h1>Order Details</h1>
+        <p>
+          Review your order summary, itemized products, delivery details, and live status.
+        </p>
+      </div>
+
+      <section className="hz-order-search-wrap hz-anim-rise">
+        <form className="hz-order-search-card" onSubmit={lookupOrder}>
+          <label htmlFor="order-ref-input">
+            <ClipboardList size={16} /> Order Reference
+          </label>
+          <div className="hz-order-search-row">
+            <input
+              id="order-ref-input"
+              required
+              value={refInput}
+              onChange={(e) => setRefInput(e.target.value)}
+              placeholder="e.g. HZ12345678"
+            />
+            <button className="button primary" type="submit">
+              <Search size={15} /> View Details
+            </button>
+          </div>
+          {error ? (
+            <p className="hz-order-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </form>
+
+        {orders.length > 1 ? (
+          <div className="hz-recent-pills">
+            <span>Recent orders:</span>
+            {orders.map((o) => (
+              <button
+                key={o.reference}
+                type="button"
+                className={`hz-pill-btn ${
+                  selectedOrder?.reference === o.reference ? "is-selected" : ""
+                }`}
+                onClick={() => {
+                  setSelectedOrder(o);
+                  setError("");
+                }}
+              >
+                {o.reference}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </section>
+
+      {loading ? (
+        <section className="info-card hz-order-empty">
+          <p>Loading your order details…</p>
+        </section>
+      ) : selectedOrder ? (
+        <section className="hz-order-detail-grid hz-anim-rise">
+          {/* Primary Order Summary & Timeline */}
+          <article className="info-card hz-order-main-card">
+            <div className="hz-order-top-row">
+              <div>
+                <span className="eyebrow">ORDER REFERENCE</span>
+                <h2>{selectedOrder.reference}</h2>
+                {selectedOrder.created_at ? (
+                  <p className="muted">
+                    Placed on {new Date(selectedOrder.created_at).toLocaleDateString()}
+                  </p>
+                ) : null}
+              </div>
+              <div className="hz-order-badges">
+                <span className="hz-status-badge">
+                  {selectedOrder.status.replaceAll("_", " ")}
+                </span>
+                {selectedOrder.payment_status ? (
+                  <span className="hz-pay-badge">{selectedOrder.payment_status}</span>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="hz-order-timeline">
+              {STAGES.map((stage, idx) => {
+                const done = idx <= activeStageIndex;
+                return (
+                  <div
+                    key={stage}
+                    className={`hz-timeline-step ${done ? "is-done" : ""}`}
+                  >
+                    <span className="hz-step-dot">
+                      {done ? <CheckCircle2 size={15} /> : idx + 1}
+                    </span>
+                    <small>{stage.replaceAll("_", " ")}</small>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hz-order-items-box">
+              <h3>
+                <Package size={18} /> Ordered Items
+              </h3>
+              {selectedOrder.order_items?.length ? (
+                <ul className="hz-order-items-list">
+                  {selectedOrder.order_items.map((item, idx) => (
+                    <li key={idx}>
+                      <div>
+                        <strong>{item.product_name}</strong>
+                        <span>
+                          Size: {item.selected_size} · Qty: {item.quantity}
+                        </span>
+                      </div>
+                      <span className="hz-item-price">
+                        {item.unit_price ? `₹${item.unit_price}` : "Confirmed via HEZLEE"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">Item summary unavailable for this order.</p>
+              )}
+            </div>
+          </article>
+
+          {/* Delivery & Contact Card */}
+          <aside className="info-card hz-order-side-card">
+            <h3>
+              <Truck size={18} /> Delivery Information
+            </h3>
+            <div className="hz-detail-kv">
+              <span>Tracking ID</span>
+              <strong>{selectedOrder.tracking_id || "Assigned upon dispatch"}</strong>
+            </div>
+            {selectedOrder.payment_status ? (
+              <div className="hz-detail-kv">
+                <span>Payment Status</span>
+                <strong>{selectedOrder.payment_status.replaceAll("_", " ")}</strong>
+              </div>
+            ) : null}
+            {selectedOrder.razorpay_payment_id ? (
+              <div className="hz-detail-kv">
+                <span>Razorpay Payment ID</span>
+                <strong>{selectedOrder.razorpay_payment_id}</strong>
+              </div>
+            ) : null}
+            {selectedOrder.upi_reference ? (
+              <div className="hz-detail-kv">
+                <span>UPI UTR Reference</span>
+                <strong>{selectedOrder.upi_reference}</strong>
+              </div>
+            ) : null}
+            {selectedOrder.total ? (
+              <div className="hz-detail-kv">
+                <span>Order Total</span>
+                <strong>₹{selectedOrder.total}</strong>
+              </div>
+            ) : null}
+            {selectedOrder.customer_name ? (
+              <div className="hz-detail-kv">
+                <span>Recipient</span>
+                <strong>{selectedOrder.customer_name}</strong>
+              </div>
+            ) : null}
+            {selectedOrder.phone ? (
+              <div className="hz-detail-kv">
+                <span>
+                  <Phone size={13} /> Phone
+                </span>
+                <strong>{selectedOrder.phone}</strong>
+              </div>
+            ) : null}
+            {selectedOrder.email ? (
+              <div className="hz-detail-kv">
+                <span>
+                  <Mail size={13} /> Email
+                </span>
+                <strong>{selectedOrder.email}</strong>
+              </div>
+            ) : null}
+            <div className="hz-detail-kv">
+              <span>
+                <MapPin size={13} /> Delivery Address
+              </span>
+              <strong>{formatAddress(selectedOrder.delivery_address)}</strong>
+            </div>
+
+            {payMsg ? (
+              <p className="hz-notice" style={{ marginTop: 12 }}>
+                {payMsg}
+              </p>
+            ) : null}
+
+            <div className="hz-order-actions">
+              {selectedOrder.payment_status !== "paid" &&
+              selectedOrder.id &&
+              Number(selectedOrder.total) > 0 ? (
+                <button
+                  type="button"
+                  className="button primary full"
+                  disabled={payingOrder}
+                  onClick={handlePayPendingOrder}
+                >
+                  <CreditCard size={15} style={{ marginRight: 7 }} />
+                  {payingOrder
+                    ? "Opening Online Pay…"
+                    : `Pay ₹${selectedOrder.total} Online Now`}
+                </button>
+              ) : null}
+              <a
+                href={`https://wa.me/919946429595?text=${encodeURIComponent(
+                  `Hello HEZLEE, checking order details for ${selectedOrder.reference}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="button secondary full"
+              >
+                Need Help on WhatsApp
+              </a>
+              <Link href="/shop" className="button secondary full">
+                Continue Shopping
+              </Link>
+            </div>
+          </aside>
+        </section>
+      ) : (
+        <section className="info-card hz-order-empty hz-anim-rise">
+          <Package size={32} />
+          <h2>No orders found yet</h2>
+          <p>
+            Once you place an order, enter your reference number above or visit our shop to get started.
+          </p>
+          <Link href="/shop" className="button primary">
+            Browse Products
+          </Link>
+        </section>
+      )}
+    </main>
+  );
+}
