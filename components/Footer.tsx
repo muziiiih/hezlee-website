@@ -30,6 +30,7 @@ export default function Footer() {
         </div>
         <div>
           <h4>Contact</h4>
+          <a href="tel:+917907647690">Call: +91 79076 47690</a>
           <a href="https://wa.me/919946429595" target="_blank" rel="noreferrer">
             WhatsApp: +91 9946429595
           </a>

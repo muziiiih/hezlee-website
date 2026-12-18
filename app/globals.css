@@ -3858,3 +3858,57 @@ body {
   border-color: rgba(163, 51, 38, 0.45) !important;
   color: #9a2a1e !important;
 }
+
+/* ---------- SINGLE-SECTION ADMIN TABS ---------- */
+.hz-admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 auto 28px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgba(255, 252, 247, 0.85);
+  border: 1px solid rgba(114, 92, 68, 0.16);
+  box-shadow: 0 10px 26px rgba(59, 43, 30, 0.06);
+  max-width: 960px;
+}
+
+.hz-admin-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(114, 92, 68, 0.22);
+  background: #fffcf8;
+  color: #463120;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.hz-admin-tab:hover {
+  transform: translateY(-1px);
+  border-color: var(--hz-purple);
+}
+
+.hz-admin-tab.is-active {
+  background: var(--hz-espresso);
+  color: #fffcf8;
+  border-color: var(--hz-espresso);
+}
+
+.hz-admin-tab-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #b93829;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}

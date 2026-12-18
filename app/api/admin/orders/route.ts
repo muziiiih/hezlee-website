@@ -165,7 +165,24 @@ export async function PATCH(req: Request) {
         : "Cancellation approved by admin";
   } else if (cancelAction === "reject") {
     // If admin does not approve cancellation, keep the order placed at its prior active stage
-    const prior = existing?.status_before_cancel;
+    // Check Supabase status_before_cancel too when restoring a DB-only order
+    let prior = existing?.status_before_cancel;
+    if (
+      !prior &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL
+    ) {
+      try {
+        const { data: row } = await supabase
+          .from("orders")
+          .select("delivery_address")
+          .or(`id.eq.${idOrRef},reference.eq.${idOrRef}`)
+          .maybeSingle();
+        prior = row?.delivery_address?._cancel?.status_before_cancel;
+      } catch {
+        // Fallback to confirmed
+      }
+    }
     status =
       prior && prior !== "cancellation_requested" && prior !== "cancelled"
         ? prior

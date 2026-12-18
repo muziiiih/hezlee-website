@@ -16,6 +16,7 @@ import {
   Truck,
   Image as ImageIcon,
   RotateCcw,
+  XCircle,
 } from "lucide-react";
 import {
   DEFAULT_SITE_PHOTOS,
@@ -89,9 +90,12 @@ const EMPTY_FORM: ProductFormState = {
   is_published: true,
 };
 
+type AdminSection = "products" | "cancellations" | "orders" | "tracking" | "photos";
+
 export default function AdminPage() {
   const [user, setUser] = useState<{ email: string; name?: string } | null>(null);
   const [checked, setChecked] = useState(false);
+  const [activeTab, setActiveTab] = useState<AdminSection>("products");
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
@@ -110,6 +114,11 @@ export default function AdminPage() {
   const [trackStatus, setTrackStatus] = useState("shipped");
   const [trackCustomer, setTrackCustomer] = useState("");
   const [trackTotal, setTrackTotal] = useState("");
+
+  // Direct Cancellation Decision by Reference
+  const [cancelDecisionRef, setCancelDecisionRef] = useState("");
+  const [cancelDecisionNote, setCancelDecisionNote] = useState("");
+  const [decidingCancel, setDecidingCancel] = useState(false);
 
   async function load() {
     const sessRes = await fetch("/api/auth/session");
@@ -130,7 +139,19 @@ export default function AdminPage() {
     const spj = await sp.json();
     if (p.ok) setProducts(pj.data || []);
     else setError(pj.error || "Admin access denied");
-    if (o.ok) setOrders(oj.data || []);
+    if (o.ok) {
+      const list = (oj.data || []) as AdminOrder[];
+      setOrders(list);
+      if (
+        list.some(
+          (item) =>
+            item.cancel_request_status === "pending" ||
+            item.status === "cancellation_requested"
+        )
+      ) {
+        setActiveTab((prev) => (prev === "products" ? "cancellations" : prev));
+      }
+    }
     if (sp.ok && spj.sitePhotos) setSitePhotos(spj.sitePhotos);
   }
 
@@ -433,6 +454,50 @@ export default function AdminPage() {
     }
   }
 
+  async function decideCancelByRef(action: "approve" | "reject") {
+    const cleanedRef = cancelDecisionRef.trim();
+    if (!cleanedRef) {
+      setError("Enter the Order Reference (e.g. HZ12345678) first.");
+      return;
+    }
+    setDecidingCancel(true);
+    setNotice("");
+    setError("");
+    try {
+      const r = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: cleanedRef,
+          reference: cleanedRef,
+          cancel_action: action,
+          admin_note: cancelDecisionNote.trim(),
+        }),
+      });
+      const j = await r.json();
+      if (r.ok) {
+        setNotice(
+          action === "approve"
+            ? `Approved cancellation for order ${cleanedRef}.`
+            : `Rejected cancellation for ${cleanedRef} — order stays placed.`
+        );
+        setCancelDecisionRef("");
+        setCancelDecisionNote("");
+        load();
+      } else {
+        setError(j.error || "Could not process cancellation decision.");
+      }
+    } finally {
+      setDecidingCancel(false);
+    }
+  }
+
+  const pendingCancels = orders.filter(
+    (o) =>
+      o.cancel_request_status === "pending" ||
+      o.status === "cancellation_requested"
+  );
+
   if (!checked) {
     return (
       <main className="page wrap">
@@ -519,8 +584,58 @@ export default function AdminPage() {
             </p>
           ) : null}
 
-          {/* 1. ADD / EDIT PRODUCT (Price, Stock/Out-of-Stock, Quantity Limit, Image) */}
-          <section className="form-panel hz-admin-form hz-anim-rise">
+          {/* Single-Section Admin Switcher */}
+          <nav className="hz-admin-tabs" aria-label="Admin editing sections">
+            <button
+              type="button"
+              className={`hz-admin-tab ${activeTab === "products" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("products")}
+            >
+              <ShoppingBag size={15} />
+              <span>Products ({products.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`hz-admin-tab ${activeTab === "cancellations" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("cancellations")}
+            >
+              <XCircle size={15} />
+              <span>Cancel Approvals</span>
+              {pendingCancels.length > 0 ? (
+                <span className="hz-admin-tab-badge">{pendingCancels.length}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              className={`hz-admin-tab ${activeTab === "orders" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("orders")}
+            >
+              <Package size={15} />
+              <span>Customer Orders ({orders.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`hz-admin-tab ${activeTab === "tracking" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("tracking")}
+            >
+              <Truck size={15} />
+              <span>Tracking ID</span>
+            </button>
+            <button
+              type="button"
+              className={`hz-admin-tab ${activeTab === "photos" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("photos")}
+            >
+              <ImageIcon size={15} />
+              <span>Website Photos ({SITE_PHOTO_FIELDS.length})</span>
+            </button>
+          </nav>
+
+          {/* SECTION: PRODUCTS */}
+          {activeTab === "products" ? (
+            <>
+              {/* 1. ADD / EDIT PRODUCT (Price, Stock/Out-of-Stock, Quantity Limit, Image) */}
+              <section className="form-panel hz-admin-form hz-anim-rise">
             <div className="hz-admin-section-head">
               <h2>
                 <Plus
@@ -787,9 +902,12 @@ export default function AdminPage() {
               ))}
             </div>
           </section>
+            </>
+          ) : null}
 
-          {/* 3. ADD / UPDATE PRODUCT TRACKING ID & ORDERS */}
-          <section className="form-panel hz-admin-form" style={{ marginBottom: 42 }}>
+          {/* SECTION: TRACKING ID */}
+          {activeTab === "tracking" ? (
+          <section className="form-panel hz-admin-form hz-anim-rise" style={{ marginBottom: 42 }}>
             <h2>
               <Truck
                 size={19}
@@ -859,8 +977,11 @@ export default function AdminPage() {
               </div>
             </form>
           </section>
+          ) : null}
 
-          <section className="hz-admin-card" style={{ marginTop: 28 }}>
+          {/* SECTION: WEBSITE PHOTOS */}
+          {activeTab === "photos" ? (
+          <section className="hz-admin-card hz-anim-rise" style={{ marginTop: 12 }}>
             <div className="hz-admin-card-head">
               <div>
                 <span className="eyebrow">FULL SITE VISUAL CONTROL</span>
@@ -963,8 +1084,115 @@ export default function AdminPage() {
               </div>
             ))}
           </section>
+          ) : null}
 
-          <section className="section" style={{ paddingTop: 0 }}>
+          {/* SECTION: ORDER CANCELLATION APPROVALS */}
+          {activeTab === "cancellations" ? (
+            <section className="section hz-anim-rise" style={{ paddingTop: 10 }}>
+              <article className="form-panel hz-admin-form" style={{ marginBottom: 24 }}>
+                <h2>
+                  <XCircle
+                    size={19}
+                    style={{ display: "inline", verticalAlign: "-3px", marginRight: 7 }}
+                  />
+                  Approve or Reject Order Cancellation
+                </h2>
+                <p className="muted" style={{ marginBottom: 14 }}>
+                  When a customer requests cancellation, the order stays placed until you approve it. If you reject cancellation, the order stays placed and active.
+                </p>
+                <div className="hz-admin-grid">
+                  <label>
+                    Order Reference *
+                    <input
+                      value={cancelDecisionRef}
+                      onChange={(e) => setCancelDecisionRef(e.target.value)}
+                      placeholder="e.g. HZ00084589"
+                    />
+                  </label>
+                  <label>
+                    Admin Note to Customer (Optional)
+                    <input
+                      value={cancelDecisionNote}
+                      onChange={(e) => setCancelDecisionNote(e.target.value)}
+                      placeholder="e.g. Approved refund / Already packed for dispatch"
+                    />
+                  </label>
+                  <div className="actions hz-admin-span2" style={{ marginTop: 4 }}>
+                    <button
+                      type="button"
+                      className="button primary"
+                      style={{ background: "#a33326", borderColor: "#a33326" }}
+                      disabled={decidingCancel}
+                      onClick={() => decideCancelByRef("approve")}
+                    >
+                      Approve Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={decidingCancel}
+                      onClick={() => decideCancelByRef("reject")}
+                    >
+                      Reject Cancel (Keep Order Placed)
+                    </button>
+                  </div>
+                </div>
+              </article>
+
+              <div className="section-heading">
+                <span className="eyebrow">PENDING APPROVALS</span>
+                <h2>Cancellation Requests ({pendingCancels.length})</h2>
+              </div>
+
+              {pendingCancels.length ? (
+                <div className="info-grid">
+                  {pendingCancels.map((o) => (
+                    <article className="info-card" key={o.id || o.reference}>
+                      <h3>{o.reference}</h3>
+                      <p>
+                        {o.customer_name || "Customer"} {o.phone ? `· ${o.phone}` : ""}
+                      </p>
+                      <p>
+                        ₹{o.total || 0} · {o.payment_status} · <strong>{o.status.replaceAll("_", " ")}</strong>
+                      </p>
+                      <div className="hz-cancel-banner is-pending" style={{ margin: "8px 0" }}>
+                        <AlertCircle size={15} />
+                        <div>
+                          <strong>Customer Reason</strong>
+                          <p>{o.cancel_reason || "Customer requested order cancellation"}</p>
+                        </div>
+                      </div>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="button primary"
+                          style={{ background: "#a33326", borderColor: "#a33326" }}
+                          onClick={() => decideCancelRequest(o, "approve")}
+                        >
+                          Approve Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => decideCancelRequest(o, "reject")}
+                        >
+                          Reject Cancel (Keep Placed)
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted" style={{ textAlign: "center" }}>
+                  No pending cancellation requests right now. Use the Reference box above to approve or reject any order directly.
+                </p>
+              )}
+            </section>
+          ) : null}
+
+          {/* SECTION: CUSTOMER ORDERS */}
+          {activeTab === "orders" ? (
+          <section className="section hz-anim-rise" style={{ paddingTop: 10 }}>
             <div className="section-heading">
               <span className="eyebrow">FULFILLMENT</span>
               <h2>
@@ -1059,6 +1287,7 @@ export default function AdminPage() {
               </p>
             )}
           </section>
+          ) : null}
         </>
       )}
     </main>
