@@ -98,6 +98,10 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<AdminSection>("products");
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [dbStatus, setDbStatus] = useState<{ configured: boolean; error: string | null }>({
+    configured: true,
+    error: null,
+  });
   const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -142,6 +146,10 @@ export default function AdminPage() {
     if (o.ok) {
       const list = (oj.data || []) as AdminOrder[];
       setOrders(list);
+      setDbStatus({
+        configured: oj.dbConfigured !== false,
+        error: oj.dbError || null,
+      });
       if (
         list.some(
           (item) =>
@@ -630,6 +638,28 @@ export default function AdminPage() {
               <span>Website Photos ({SITE_PHOTO_FIELDS.length})</span>
             </button>
           </nav>
+
+          {(!dbStatus.configured || dbStatus.error) &&
+          (activeTab === "orders" || activeTab === "cancellations") ? (
+            <div
+              className="hz-cancel-banner is-pending"
+              style={{ maxWidth: 860, margin: "0 auto 18px" }}
+            >
+              <AlertCircle size={17} />
+              <div>
+                <strong>
+                  {!dbStatus.configured
+                    ? "Cloud Database Sync Not Active Yet (SUPABASE_SERVICE_ROLE_KEY missing)"
+                    : "Supabase Database Query Error"}
+                </strong>
+                <p>
+                  {!dbStatus.configured
+                    ? "Orders placed on another device or before a Vercel redeploy are not shared across servers until SUPABASE_SERVICE_ROLE_KEY is added in Vercel Environment Variables and redeployed."
+                    : dbStatus.error}
+                </p>
+              </div>
+            </div>
+          ) : null}
 
           {/* SECTION: PRODUCTS */}
           {activeTab === "products" ? (

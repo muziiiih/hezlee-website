@@ -32,13 +32,18 @@ export async function GET() {
   }
 
   const localOrders = await getAllOrders();
+  const dbConfigured = Boolean(
+    process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL
+  );
   let dbOrders: any[] = [];
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  let dbError: string | null = null;
+  if (dbConfigured) {
     try {
-      const { data } = await supabase
+      const { data, error: queryErr } = await supabase
         .from("orders")
         .select("*,order_items(*)")
         .order("created_at", { ascending: false });
+      if (queryErr) dbError = queryErr.message;
       dbOrders = (data || []).map((row: any) => {
         const meta =
           row?.delivery_address && typeof row.delivery_address === "object"
@@ -55,8 +60,9 @@ export async function GET() {
             }
           : row;
       });
-    } catch {
+    } catch (err) {
       dbOrders = [];
+      dbError = err instanceof Error ? err.message : "Database query failed";
     }
   }
 
@@ -66,7 +72,7 @@ export async function GET() {
       merged.push(row);
     }
   }
-  return NextResponse.json({ data: merged });
+  return NextResponse.json({ data: merged, dbConfigured, dbError });
 }
 
 export async function POST(req: Request) {

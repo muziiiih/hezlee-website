@@ -271,7 +271,7 @@ input, select, textarea { min-width:0; }
 }
 
 /* HEZLEE reference-inspired sign-in screen */
-:root{--hz-cream:#f7eee5;--hz-sand:#ead8c7;--hz-brown:#3b281b;--hz-text:#2d241e;--hz-muted:#76675b}
+:root{--hz-cream:#f7eee5;--hz-sand:#ead8c7;--hz-brown:#3b281b;--hz-espresso:#2f1f14;--hz-purple:#641477;--hz-text:#2d241e;--hz-muted:#76675b}
 .hz-auth-reference{height:100dvh;min-height:620px;max-height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(440px,1fr);background:#fffaf5;color:var(--hz-text);font-family:'DM Sans',sans-serif}
 .hz-auth-reference .hz-auth-visual{position:relative;min-height:0;height:100%;overflow:hidden;padding:clamp(22px,3vh,42px) clamp(22px,4vw,64px);display:flex;flex-direction:column;align-items:center;background:radial-gradient(ellipse at 50% 25%,#fff8ed 0,#f4e4d4 75%,#ead6c2 100%);color:var(--hz-brown);animation:hzFade .8s ease both}
 .hz-auth-brand{z-index:2;text-align:center;font-family:Georgia,serif;letter-spacing:.12em;font-size:clamp(34px,3.2vw,52px);line-height:.95;color:#251b14;margin-top:1vh}

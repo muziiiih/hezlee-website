@@ -5,6 +5,68 @@ create table if not exists public.profiles (
  full_name text, phone text, role text not null default 'customer' check (role in ('customer','admin')),
  created_at timestamptz default now()
 );
+create table if not exists public.products (
+ id uuid primary key default gen_random_uuid(),
+ slug text unique,
+ name text,
+ category text,
+ description text,
+ price numeric(10,2) default 0,
+ stock integer not null default 0,
+ max_quantity integer not null default 5,
+ image_url text,
+ is_published boolean not null default false,
+ created_at timestamptz default now(),
+ updated_at timestamptz default now()
+);
+create table if not exists public.orders (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid references auth.users(id) on delete set null,
+ reference text unique,
+ customer_name text,
+ phone text,
+ email text,
+ delivery_address jsonb,
+ subtotal numeric(10,2),
+ delivery_fee numeric(10,2),
+ total numeric(10,2),
+ status text not null default 'pending',
+ payment_status text not null default 'pending',
+ tracking_id text unique,
+ razorpay_order_id text,
+ razorpay_payment_id text,
+ channel text not null default 'website',
+ created_at timestamptz default now(),
+ updated_at timestamptz default now()
+);
+create table if not exists public.order_items (
+ id uuid primary key default gen_random_uuid(),
+ order_id uuid references public.orders(id) on delete cascade,
+ product_name text,
+ selected_size text,
+ quantity integer not null default 1,
+ unit_price numeric(10,2),
+ created_at timestamptz default now()
+);
+create table if not exists public.addresses (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid references auth.users(id) on delete cascade,
+ line1 text,
+ city text,
+ state text,
+ pin text,
+ created_at timestamptz default now()
+);
+create table if not exists public.product_variants (
+ id uuid primary key default gen_random_uuid(),
+ product_id uuid references public.products(id) on delete cascade,
+ label text
+);
+create table if not exists public.product_images (
+ id uuid primary key default gen_random_uuid(),
+ product_id uuid references public.products(id) on delete cascade,
+ url text
+);
 alter table public.profiles add column if not exists role text not null default 'customer';
 alter table public.products add column if not exists max_quantity integer not null default 5 check(max_quantity > 0);
 alter table public.products add column if not exists image_url text;
