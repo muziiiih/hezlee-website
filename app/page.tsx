@@ -306,7 +306,7 @@ export default async function Home() {
       {/* Closing Banner */}
       <section className="closing-banner">
         <div>
-          <span className="eyebrow">HEZLEE · SHOP SMART. LIVE BEAUTIFUL.</span>
+          <span className="eyebrow">HEZLEE · NATURAL COTTON FEEL</span>
           <h2>Made for everyday comfort and confidence.</h2>
           <p>Experience gentle cotton-feel essentials crafted with care.</p>
           <Link className="button light" href="/shop">

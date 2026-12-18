@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CreditCard, Smartphone, MessageCircle, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { CreditCard, Smartphone, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useCart } from "@/components/CartProvider";
 import { launchRazorpayCheckout } from "@/lib/razorpay-client";
 
@@ -19,7 +19,7 @@ type CheckoutForm = {
   landmark: string;
 };
 
-type PaymentMethod = "online_razorpay" | "upi_direct" | "whatsapp";
+type PaymentMethod = "online_razorpay" | "upi_direct";
 
 const KERALA_DISTRICTS: Record<string, string[]> = {
   "Thiruvananthapuram": ["Thiruvananthapuram", "Neyyattinkara", "Attingal", "Nedumangad", "Varkala"],
@@ -132,23 +132,6 @@ export default function Checkout() {
     }
 
     const ref = "HZ" + Date.now().toString().slice(-8);
-    const lines = items
-      .map(
-        (item, index) =>
-          `${index + 1}. ${item.product.name}\nSize: ${item.size}\nQuantity: ${item.qty}\nPrice: ₹${(item.product.price || 0) * item.qty}`
-      )
-      .join("\n\n");
-    const address = [
-      form.house,
-      form.locality,
-      form.city,
-      form.district,
-      form.state,
-      form.pin,
-      form.landmark,
-    ]
-      .filter(Boolean)
-      .join(", ");
 
     setBusy(true);
     try {
@@ -221,25 +204,12 @@ export default function Checkout() {
         return;
       }
 
-      if (paymentMethod === "upi_direct") {
-        clear();
-        setDone({
-          ref: savedOrder.reference,
-          method: "upi_direct",
-          upiRef: upiReference.trim(),
-        });
-        return;
-      }
-
-      // WhatsApp flow
-      const message = `NEW HEZLEE WEBSITE ORDER\nReference: ${savedOrder.reference}\n\nCustomer: ${form.name}\nPhone: ${form.phone}\nEmail: ${form.email || "Not provided"}\n\nDelivery address: ${address}\n\nORDER ITEMS\n${lines}\n\nOrder Subtotal: ₹${subtotal}\nDelivery charges will be confirmed by HEZLEE. Please confirm this order.`;
       clear();
-      window.open(
-        `https://wa.me/919946429595?text=${encodeURIComponent(message)}`,
-        "_blank",
-        "noopener,noreferrer"
-      );
-      setDone({ ref: savedOrder.reference, method: "whatsapp" });
+      setDone({
+        ref: savedOrder.reference,
+        method: "upi_direct",
+        upiRef: upiReference.trim(),
+      });
     } catch (err) {
       setError(
         err instanceof Error
@@ -256,7 +226,7 @@ export default function Checkout() {
       <div className="page-heading">
         <span className="eyebrow">A FEW DETAILS, THEN YOU&apos;RE DONE</span>
         <h1>Checkout</h1>
-        <p>Enter your delivery details and pay securely online via UPI / Card / NetBanking or confirm on WhatsApp.</p>
+        <p>Enter your delivery details and pay securely online via UPI / Card / NetBanking or Direct UPI Transfer.</p>
       </div>
 
       {done ? (
@@ -491,20 +461,6 @@ export default function Checkout() {
                   <small>Pay via GPay / PhonePe / Paytm UPI &amp; enter UTR ID</small>
                 </div>
               </button>
-
-              <button
-                type="button"
-                className={`hz-pay-option ${
-                  paymentMethod === "whatsapp" ? "is-selected" : ""
-                }`}
-                onClick={() => setPaymentMethod("whatsapp")}
-              >
-                <MessageCircle size={18} />
-                <div>
-                  <strong>Confirm via WhatsApp</strong>
-                  <small>Coordinate payment &amp; delivery on WhatsApp</small>
-                </div>
-              </button>
             </div>
 
             {paymentMethod === "upi_direct" ? (
@@ -554,9 +510,7 @@ export default function Checkout() {
                 ? "Processing…"
                 : paymentMethod === "online_razorpay"
                 ? `Pay ₹${subtotal} Online Now →`
-                : paymentMethod === "upi_direct"
-                ? `Submit Order with UPI Reference →`
-                : `Continue with WhatsApp →`}
+                : `Submit Order with UPI Reference →`}
             </button>
             <p className="checkout-note">
               <ShieldCheck size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
@@ -600,9 +554,7 @@ export default function Checkout() {
               <p>
                 {paymentMethod === "online_razorpay"
                   ? "Instant Razorpay online verification for UPI, cards, and netbanking."
-                  : paymentMethod === "upi_direct"
-                  ? "UPI UTR reference is attached directly to your order for confirmation."
-                  : "Order details are sent to HEZLEE through WhatsApp for confirmation."}
+                  : "UPI UTR reference is attached directly to your order for confirmation."}
               </p>
             </div>
           </aside>

@@ -6,7 +6,7 @@ export default function Footer() {
       <div className="wrap footer-grid">
         <div>
           <div className="footer-logo">HEZLEE</div>
-          <p>Natural cotton feel · Shop Smart. Live Beautiful.</p>
+          <p>Natural cotton feel</p>
           <p>Thoughtful comfort, care, and confidence made for every day.</p>
         </div>
         <div>
@@ -35,7 +35,7 @@ export default function Footer() {
         </div>
       </div>
       <div className="copyright">
-        © {new Date().getFullYear()} HEZLEE · Shop Smart. Live Beautiful. All rights reserved.
+        © {new Date().getFullYear()} HEZLEE. All rights reserved.
       </div>
     </footer>
   );

@@ -36,15 +36,12 @@ const WRITING_SEGMENTS: SegmentDef[] = [
   { id: "brandTitle", text: "HEZLEE" },
   { id: "brandTag", text: "natural cotton feel" },
   { id: "welcomeTitle", text: "Welcome to HEZLEE" },
-  { id: "welcomeSub1", text: "Sign in to your account for" },
-  { id: "welcomeSub2", text: "a smoother shopping experience" },
   { id: "benefit1a", text: "Premium" },
   { id: "benefit1b", text: "Cotton" },
   { id: "benefit2a", text: "Secure" },
   { id: "benefit2b", text: "Shopping" },
   { id: "benefit3a", text: "Fast" },
   { id: "benefit3b", text: "Delivery" },
-  { id: "footerTag", text: "HEZLEE  |  Shop Smart. Live Beautiful." },
 ];
 
 const SEGMENT_INDEX: Record<string, number> = Object.fromEntries(
@@ -793,15 +790,6 @@ export default function HezleeAuthPage({
               <h1>
                 <WrittenText segId="welcomeTitle" {...wtProps} />
               </h1>
-              <div className="hz-welcome-sub">
-                <i aria-hidden="true" />
-                <p>
-                  <WrittenText segId="welcomeSub1" {...wtProps} />
-                  <br />
-                  <WrittenText segId="welcomeSub2" {...wtProps} />
-                </p>
-                <i aria-hidden="true" />
-              </div>
             </div>
           </div>
 
@@ -916,15 +904,6 @@ export default function HezleeAuthPage({
                       <ArrowRight size={17} />
                     </button>
                   </form>
-
-                  <div className="hz-glass-shield">
-                    <ShieldCheck size={20} strokeWidth={1.8} />
-                    <span>
-                      We&apos;ll send you a secure 6-digit OTP
-                      <br />
-                      to verify your account.
-                    </span>
-                  </div>
                 </>
               ) : (
                 <form onSubmit={handleVerifyOtp} className="hz-otp-verify-form">
@@ -987,9 +966,7 @@ export default function HezleeAuthPage({
       {/* Bottom bar: center tagline + right social icons */}
       <footer className="hz-silk-footer">
         <div className="hz-silk-footer-spacer" aria-hidden="true" />
-        <div className="hz-silk-footer-copy">
-          <WrittenText segId="footerTag" {...wtProps} />
-        </div>
+        <div className="hz-silk-footer-copy" />
         <div className="hz-silk-socials">
           <a
             href="https://www.instagram.com/hezlee_official?utm_source=ig_web_button_share_sheet&cnvx=ZDNlZDc0MzIxNw=="
