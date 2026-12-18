@@ -39,7 +39,22 @@ export async function GET() {
         .from("orders")
         .select("*,order_items(*)")
         .order("created_at", { ascending: false });
-      dbOrders = data || [];
+      dbOrders = (data || []).map((row: any) => {
+        const meta =
+          row?.delivery_address && typeof row.delivery_address === "object"
+            ? row.delivery_address._cancel
+            : null;
+        return meta
+          ? {
+              ...row,
+              cancel_request_status: row.cancel_request_status || meta.status,
+              cancel_reason: row.cancel_reason ?? meta.reason ?? null,
+              cancel_requested_at: row.cancel_requested_at ?? meta.requested_at ?? null,
+              status_before_cancel: row.status_before_cancel ?? meta.status_before_cancel ?? null,
+              cancel_admin_note: row.cancel_admin_note ?? meta.admin_note ?? null,
+            }
+          : row;
+      });
     } catch {
       dbOrders = [];
     }
@@ -181,12 +196,32 @@ export async function PATCH(req: Request) {
 
   if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
     try {
+      const { data: dbExisting } = await supabase
+        .from("orders")
+        .select("delivery_address")
+        .or(`id.eq.${idOrRef},reference.eq.${idOrRef}`)
+        .maybeSingle();
+      const baseAddr =
+        dbExisting?.delivery_address && typeof dbExisting.delivery_address === "object"
+          ? dbExisting.delivery_address
+          : {};
+      const nextAddr = cancelRequestStatus
+        ? {
+            ...baseAddr,
+            _cancel: {
+              ...(baseAddr._cancel || {}),
+              status: cancelRequestStatus,
+              admin_note: cancelAdminNote ?? null,
+            },
+          }
+        : undefined;
       await supabase
         .from("orders")
         .update({
           status,
           tracking_id,
           ...(body.payment_status ? { payment_status: String(body.payment_status) } : {}),
+          ...(nextAddr ? { delivery_address: nextAddr } : {}),
           updated_at: new Date().toISOString(),
         })
         .or(`id.eq.${idOrRef},reference.eq.${idOrRef}`);
@@ -195,5 +230,15 @@ export async function PATCH(req: Request) {
     }
   }
 
-  return NextResponse.json({ data: updatedLocal });
+  return NextResponse.json({
+    data:
+      updatedLocal || {
+        id: idOrRef,
+        reference: idOrRef,
+        status,
+        tracking_id,
+        cancel_request_status: cancelRequestStatus,
+        cancel_admin_note: cancelAdminNote,
+      },
+  });
 }

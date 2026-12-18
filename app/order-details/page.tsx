@@ -92,7 +92,13 @@ export default function OrderDetailsPage() {
       const parsed = JSON.parse(raw) as {
         ref?: string;
         form?: Record<string, string>;
-        items?: Array<{ product: { name: string }; size: string; qty: number }>;
+        subtotal?: number;
+        status?: string;
+        payment_status?: string;
+        cancel_request_status?: "none" | "pending" | "approved" | "rejected";
+        cancel_reason?: string | null;
+        cancel_admin_note?: string | null;
+        items?: Array<{ product: { name: string; price?: number }; size: string; qty: number }>;
       };
       if (!parsed.ref) return null;
       return {
@@ -101,12 +107,17 @@ export default function OrderDetailsPage() {
         phone: parsed.form?.phone,
         email: parsed.form?.email,
         delivery_address: parsed.form,
-        status: "confirmed",
-        payment_status: "pending confirmation",
+        total: parsed.subtotal ?? null,
+        status: parsed.status || "confirmed",
+        payment_status: parsed.payment_status || "pending confirmation",
+        cancel_request_status: parsed.cancel_request_status,
+        cancel_reason: parsed.cancel_reason ?? null,
+        cancel_admin_note: parsed.cancel_admin_note ?? null,
         order_items: (parsed.items || []).map((i) => ({
           product_name: i.product.name,
           selected_size: i.size,
           quantity: i.qty,
+          unit_price: i.product.price,
         })),
       };
     } catch {
@@ -234,6 +245,12 @@ export default function OrderDetailsPage() {
           id: selectedOrder.id,
           reference: selectedOrder.reference,
           reason: cancelReason,
+          order_fallback: {
+            customer_name: selectedOrder.customer_name,
+            phone: selectedOrder.phone,
+            delivery_address: selectedOrder.delivery_address,
+            items: selectedOrder.order_items,
+          },
         }),
       });
       const data = (await res.json()) as {
@@ -251,6 +268,25 @@ export default function OrderDetailsPage() {
           o.reference === data.order!.reference ? data.order! : o
         )
       );
+      try {
+        const raw = localStorage.getItem("hezlee-last-order");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.ref === data.order.reference) {
+            localStorage.setItem(
+              "hezlee-last-order",
+              JSON.stringify({
+                ...parsed,
+                status: data.order.status,
+                cancel_request_status: data.order.cancel_request_status,
+                cancel_reason: data.order.cancel_reason,
+              })
+            );
+          }
+        }
+      } catch {
+        // Ignore localStorage write errors
+      }
       setShowCancelBox(false);
       setCancelReason("");
       setCancelMsg(

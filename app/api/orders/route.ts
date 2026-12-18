@@ -8,6 +8,23 @@ import { addOrder, getAllOrders, getAllProducts } from "@/lib/catalog-store";
 
 export const dynamic = "force-dynamic";
 
+function hydrateCancelMeta(row: any) {
+  const addr =
+    row?.delivery_address && typeof row.delivery_address === "object"
+      ? row.delivery_address
+      : null;
+  const meta = addr?._cancel;
+  if (!meta) return row;
+  return {
+    ...row,
+    cancel_request_status: row.cancel_request_status || meta.status,
+    cancel_reason: row.cancel_reason ?? meta.reason ?? null,
+    cancel_requested_at: row.cancel_requested_at ?? meta.requested_at ?? null,
+    status_before_cancel: row.status_before_cancel ?? meta.status_before_cancel ?? null,
+    cancel_admin_note: row.cancel_admin_note ?? meta.admin_note ?? null,
+  };
+}
+
 export async function GET(request: Request) {
   const user = await getUnifiedUser();
   if (!user) {
@@ -52,7 +69,7 @@ export async function GET(request: Request) {
       else query = query.limit(15);
 
       const { data } = await query;
-      dbOrders = data || [];
+      dbOrders = (data || []).map(hydrateCancelMeta);
     } catch {
       dbOrders = [];
     }
@@ -80,13 +97,23 @@ export async function POST(request: Request) {
 
     const rawItems = Array.isArray(body.items) ? body.items : [];
     const orderItems = rawItems.map((item: any) => {
-      const prod = catalog.find((p) => p.slug === item.slug);
+      const itemNameLower = String(item.name || item.product_name || "")
+        .trim()
+        .toLowerCase();
+      const prod = catalog.find(
+        (p) =>
+          p.slug === item.slug ||
+          (itemNameLower && p.name.trim().toLowerCase() === itemNameLower)
+      );
       const unitPrice = prod ? prod.price : Number(item.unit_price) || 0;
-      const qty = Math.max(1, Math.min(prod?.max_quantity || 5, Number(item.qty) || 1));
+      const qty = Math.max(
+        1,
+        Math.min(prod?.max_quantity || 5, Number(item.qty || item.quantity) || 1)
+      );
       return {
         product_slug: prod?.slug || item.slug,
-        product_name: prod?.name || String(item.name || "HEZLEE Product"),
-        selected_size: String(item.size || "Standard"),
+        product_name: prod?.name || String(item.name || item.product_name || "HEZLEE Product"),
+        selected_size: String(item.size || item.selected_size || "Standard"),
         quantity: qty,
         unit_price: unitPrice,
       };
@@ -102,7 +129,7 @@ export async function POST(request: Request) {
       0
     );
 
-    const paymentMethod = String(body.payment_method || "whatsapp").trim();
+    const paymentMethod = String(body.payment_method || "online_razorpay").trim();
     const upiReference = body.upi_reference
       ? String(body.upi_reference).trim().slice(0, 40)
       : null;
@@ -119,13 +146,20 @@ export async function POST(request: Request) {
     const paymentStatus =
       paymentMethod === "upi_direct" ? "upi_submitted" : "pending";
 
+    const orderId = randomUUID();
+    const reference = String(body.reference || "HZ" + Date.now().toString().slice(-8));
+    const customerName = String(body.customer_name || user.name || "Customer");
+    const phone = String(body.phone || "");
+    const email = String(user.email || body.email || "");
+    const deliveryAddress = body.delivery_address || {};
+
     const saved = await addOrder({
-      id: randomUUID(),
-      reference: String(body.reference || "HZ" + Date.now().toString().slice(-8)),
-      customer_name: String(body.customer_name || user.name || "Customer"),
-      phone: String(body.phone || ""),
-      email: String(user.email || body.email || ""),
-      delivery_address: body.delivery_address || {},
+      id: orderId,
+      reference,
+      customer_name: customerName,
+      phone,
+      email,
+      delivery_address: deliveryAddress,
       subtotal,
       delivery_fee: 0,
       total: subtotal,
@@ -137,6 +171,47 @@ export async function POST(request: Request) {
       created_at: new Date().toISOString(),
       order_items: orderItems,
     });
+
+    // Persist to Supabase Postgres when SUPABASE_SERVICE_ROLE_KEY is configured
+    if (
+      process.env.SUPABASE_SERVICE_ROLE_KEY &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL
+    ) {
+      try {
+        const admin = createAdminClient();
+        const dbPaymentStatus =
+          paymentStatus === "upi_submitted" ? "pending" : paymentStatus;
+        await admin.from("orders").insert({
+          id: orderId,
+          user_id: user.source === "supabase" ? user.id : null,
+          reference,
+          customer_name: customerName,
+          phone,
+          email,
+          delivery_address:
+            typeof deliveryAddress === "object"
+              ? { ...deliveryAddress, _payment_method: paymentMethod, _upi_reference: upiReference }
+              : { raw: deliveryAddress },
+          subtotal,
+          delivery_fee: 0,
+          total: subtotal,
+          status: "confirmed",
+          payment_status: dbPaymentStatus,
+          channel: "website",
+        });
+        await admin.from("order_items").insert(
+          orderItems.map((it: (typeof orderItems)[number]) => ({
+            order_id: orderId,
+            product_name: it.product_name,
+            selected_size: it.selected_size,
+            quantity: it.quantity,
+            unit_price: it.unit_price,
+          }))
+        );
+      } catch {
+        // Local/serverless store already recorded the order
+      }
+    }
 
     return NextResponse.json({ order: saved });
   } catch {
